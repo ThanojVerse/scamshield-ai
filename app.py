@@ -1,85 +1,110 @@
-import re
-from memory_store import check_shared_memory, save_scam_pattern, log_trace
+from flask import Flask, request, jsonify, render_template_string
+from agents import analyze_message
+from memory_store import get_all_memory, clear_memory
 
-SCAM_KEYWORDS = [
-    "otp", "kyc", "blocked", "suspended", "urgent", "verify", "link",
-    "click", "winner", "lottery", "prize", "bank", "pan", "aadhaar",
-    "refund", "upi", "pin", "password", "account", "expire", "immediately",
-    "free", "offer", "claim", "police", "customs", "parcel", "arrest"
-]
+app = Flask(__name__)
 
-def extract_keywords(message):
-    msg_lower = (message or "").lower()
-    words = re.findall(r"[a-zA-Z0-9]+", msg_lower)
-    found = [kw for kw in SCAM_KEYWORDS if kw in msg_lower]
-    return list(dict.fromkeys(found))
+HTML_PAGE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ScamShield AI</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; max-width: 750px; margin: 40px auto; padding: 20px; }
+        h1 { color: #38bdf8; }
+        input, textarea { width: 100%; padding: 10px; margin: 8px 0 16px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #fff; box-sizing: border-box; }
+        button { padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-scan { background: #38bdf8; color: #0f172a; }
+        .btn-clear { background: #ef4444; color: #fff; margin-left: 10px; }
+        .card { background: #1e293b; padding: 16px; border-radius: 8px; margin-top: 20px; border: 1px solid #334155; }
+        .danger { color: #f87171; }
+        .warn { color: #facc15; }
+        .safe { color: #4ade80; }
+        pre { white-space: pre-wrap; font-size: 13px; color: #cbd5e1; }
+    </style>
+</head>
+<body>
+    <h1>ScamShield AI</h1>
+    <p>Check suspicious SMS, WhatsApp, or Email messages instantly.</p>
 
-def analyze_message(user_name, message):
-    msg = (message or "").strip()
-    if not msg:
-        return {
-            "status": "error",
-            "message": "Please enter a message to analyze."
+    <div class="card">
+        <label>Your Name</label>
+        <input id="user_name" placeholder="e.g. Thanoj" value="Anonymous">
+        <label>Suspicious Message</label>
+        <textarea id="message" rows="4" placeholder="Paste the message here..."></textarea>
+        <button class="btn-scan" onclick="scanMessage()">Analyze Message</button>
+        <button class="btn-clear" onclick="resetMemory()">Clear Memory</button>
+    </div>
+
+    <div id="result" class="card" style="display:none;"></div>
+    <div id="memory" class="card">
+        <h3>Shared Memory & Agent Traces</h3>
+        <pre id="memoryData">Loading...</pre>
+    </div>
+
+    <script>
+        async function loadMemory() {
+            const res = await fetch('/memory');
+            const data = await res.json();
+            document.getElementById('memoryData').textContent = JSON.stringify(data, null, 2);
         }
 
-    log_trace("Scanner Agent", f"Scanning message submitted by {user_name}.")
+        async function scanMessage() {
+            const user_name = document.getElementById('user_name').value || 'Anonymous';
+            const message = document.getElementById('message').value;
+            const res = await fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_name, message })
+            });
+            const data = await res.json();
+            const box = document.getElementById('result');
+            box.style.display = 'block';
 
-    # 1. Check Shared Memory (Meko pattern match)
-    matched_pattern, matched_kws = check_shared_memory(msg)
-    if matched_pattern:
-        log_trace(
-            "Memory Match Agent",
-            f"Matched previous scam pattern #{matched_pattern['id']} ({matched_pattern['tactic']})."
-        )
-        return {
-            "status": "scam_detected",
-            "source": "Shared Memory Match",
-            "tactic": matched_pattern["tactic"],
-            "risk_score": max(85, matched_pattern.get("risk_score", 85)),
-            "keywords": matched_kws,
-            "advice": "Do NOT click any links or share OTP/PIN. Block and report the sender immediately."
+            let cls = data.status === 'scam_detected' ? 'danger' : (data.status === 'suspicious' ? 'warn' : 'safe');
+            box.innerHTML = `
+                <h3 class="${cls}">Status: ${data.status.toUpperCase()}</h3>
+                <p><strong>Risk Score:</strong> ${data.risk_score ?? '-'} / 100</p>
+                <p><strong>Tactic:</strong> ${data.tactic ?? '-'}</p>
+                <p><strong>Source:</strong> ${data.source ?? '-'}</p>
+                <p><strong>Keywords:</strong> ${(data.keywords || []).join(', ') || 'None'}</p>
+                <p><strong>Advice:</strong> ${data.advice || data.message || ''}</p>
+            `;
+            loadMemory();
         }
 
-    # 2. Rule-based Keyword Analysis
-    found_keywords = extract_keywords(msg)
-    has_url = bool(re.search(r"(http[s]?://|www\.|bit\.ly|tinyurl)", msg.lower()))
-
-    score = len(found_keywords) * 18
-    if has_url:
-        score += 25
-    score = min(score, 98)
-
-    if score >= 50:
-        tactic = "Suspicious Link / Phishing" if has_url else "Urgency / Credential Scam"
-        log_trace("Analyzer Agent", f"High risk detected ({score}/100). Tactic: {tactic}.")
-        save_scam_pattern(user_name, msg, found_keywords, tactic, score)
-        return {
-            "status": "scam_detected",
-            "source": "AI Heuristic Analyzer",
-            "tactic": tactic,
-            "risk_score": score,
-            "keywords": found_keywords,
-            "advice": "High risk scam detected. Saved to shared memory to protect others."
+        async function resetMemory() {
+            await fetch('/clear', { method: 'POST' });
+            loadMemory();
         }
 
-    elif score >= 20:
-        log_trace("Analyzer Agent", f"Moderate risk detected ({score}/100).")
-        return {
-            "status": "suspicious",
-            "source": "AI Heuristic Analyzer",
-            "tactic": "Potential Social Engineering",
-            "risk_score": score,
-            "keywords": found_keywords,
-            "advice": "Be cautious. Verify the sender through official channels before acting."
-        }
+        loadMemory();
+    </script>
+</body>
+</html>
+"""
 
-    else:
-        log_trace("Analyzer Agent", f"Low risk ({score}/100). Message appears safe.")
-        return {
-            "status": "safe",
-            "source": "AI Heuristic Analyzer",
-            "tactic": "None Detected",
-            "risk_score": score,
-            "keywords": found_keywords,
-            "advice": "This message looks safe, but always stay alert."
-        }
+@app.route("/")
+def home():
+    return render_template_string(HTML_PAGE)
+
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    body = request.get_json(silent=True) or {}
+    user_name = body.get("user_name", "Anonymous")
+    message = body.get("message", "")
+    result = analyze_message(user_name, message)
+    return jsonify(result)
+
+@app.route("/memory", methods=["GET"])
+def memory():
+    return jsonify(get_all_memory())
+
+@app.route("/clear", methods=["POST"])
+def clear():
+    clear_memory()
+    return jsonify({"status": "cleared"})
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)
