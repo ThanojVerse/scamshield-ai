@@ -76,6 +76,8 @@ HTML_PAGE = """
 
         async function resetMemory() {
             await fetch('/clear', { method: 'POST' });
+            document.getElementById('result').style.display = 'none';
+            document.getElementById('message').value = '';
             loadMemory();
         }
 
