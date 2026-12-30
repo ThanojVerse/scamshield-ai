@@ -112,6 +112,10 @@ def clear():
     clear_memory()
     return jsonify({"status": "cleared"})
 
+@app.route("/googlefcd393dc446a70fc.html")
+def google_verify():
+    return "google-site-verification: googlefcd393dc446a70fc.html"
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False)
