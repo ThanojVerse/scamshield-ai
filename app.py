@@ -11,6 +11,8 @@ HTML_PAGE = """
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-site-verification" content="on-NL2aEG8ruQ7eHEK6vMy3WILhm1_j9UQvbZLhvEOM" />
+    <meta name="description" content="ScamShield AI - Analyze suspicious SMS, WhatsApp, or Email messages instantly with shared memory scam detection.">
     <title>ScamShield AI</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; max-width: 750px; margin: 40px auto; padding: 20px; }
