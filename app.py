@@ -1,3 +1,4 @@
+import os
 from flask import Flask, request, jsonify, render_template_string
 from agents import analyze_message
 from memory_store import get_all_memory, clear_memory
@@ -9,6 +10,7 @@ HTML_PAGE = """
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ScamShield AI</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; max-width: 750px; margin: 40px auto; padding: 20px; }
@@ -109,4 +111,5 @@ def clear():
     return jsonify({"status": "cleared"})
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
